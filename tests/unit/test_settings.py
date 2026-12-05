@@ -205,18 +205,35 @@ class SettingsTest(unittest.TestCase):
 
     def test_shortcut_display_separates_physical_keys(self):
         self.assertEqual(trigger_shortcut_display(57, (29, 56)),
-                         "⌃  +  ⌥  +  Space")
+                         "⌃  +  Left Alt  +  Space")
 
     def test_both_ctrl_codes_have_one_name(self):
         self.assertEqual(trigger_shortcut_display(29), "⌃")
         self.assertEqual(trigger_shortcut_display(97), "⌃")
 
-    def test_all_modifier_names_ignore_physical_side(self):
+    def test_ctrl_shift_and_meta_names_ignore_physical_side(self):
         for left, right, symbol in ((29, 97, "⌃"), (42, 54, "⇧"),
-                                    (56, 100, "⌥"), (125, 126, "⌘")):
+                                    (125, 126, "⌘")):
             with self.subTest(symbol=symbol):
                 self.assertEqual(trigger_shortcut_display(left), symbol)
                 self.assertEqual(trigger_shortcut_display(right), symbol)
+
+    def test_legacy_alt_upgrades_and_explicit_alt_sides_survive_reload(self):
+        with tempfile.TemporaryDirectory() as root, \
+             patch.dict("os.environ", {"XDG_CONFIG_HOME": root, "DOUBAO_SAY_TRIGGER_BACKEND": "evdev"}):
+            path = Path(root) / "doubao-say/settings.json"
+            path.parent.mkdir()
+            path.write_text('{"doubao_key": 56, "doubao_modifiers": []}')
+            self.assertEqual(Settings.load().doubao_key, 100)
+            for key, modifiers in ((56, ()), (100, ()), (57, (56,)), (57, (100,))):
+                with self.subTest(key=key, modifiers=modifiers):
+                    settings = Settings(doubao_key=key, doubao_modifiers=modifiers)
+                    settings.save()
+                    self.assertEqual(Settings.load(), settings)
+
+    def test_alt_labels_distinguish_sides(self):
+        self.assertEqual(trigger_shortcut_display(56), "Left Alt")
+        self.assertEqual(trigger_shortcut_display(100), "Right Alt")
 
     def test_letter_display_never_exposes_linux_key_code(self):
         self.assertEqual(trigger_shortcut_display(18), "E")

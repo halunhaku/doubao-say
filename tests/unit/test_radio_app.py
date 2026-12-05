@@ -9,6 +9,9 @@ from doubao_input.doubao.transcription import TranscriptionManager
 
 
 class RadioAppTest(TestCase):
+    def setUp(self):
+        self.enterContext(patch("doubao_input.inject.target.focused_target", return_value=None))
+
     def test_next_call_is_buffered_through_previous_finalization(self):
         app = self.app()
         app._radio_owned = True

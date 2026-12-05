@@ -236,17 +236,23 @@ diagnostics. Use **Test endpoint** before enabling.
 | Desktop session | Automatic clipboard paste | Direct typing |
 | --- | --- | --- |
 | Hyprland / Wayland | `wl-copy`; known, unchanged window required | Optional `wtype` |
+| KDE Plasma / Wayland | `wl-copy`; active window verified through KWin, with uinput or optional `ydotool` | Choose Clipboard paste |
 | Native X11 | Optional `xclip` and `xdotool`; known, unchanged window/PID required | Unavailable; choose Clipboard paste |
 | Other Wayland compositors | Retain the result for manual copying when focus cannot be verified | No supported automatic path |
 
-Native X11 uses Ctrl+V, or Ctrl+Shift+V for recognized terminal classes. Its
-floating overlay does not request activation; the window manager chooses its
+KDE Plasma and native X11 use Ctrl+V, or Ctrl+Shift+V for recognized terminals
+such as Konsole. KDE checks the window at recording start and again before
+pasting. Install `wl-paste` (part of `wl-clipboard`) to enable best-effort
+clipboard restoration. The optional `ydotool` fallback requires a running
+`ydotoold` and is used when the virtual keyboard cannot be created.
+
+The native X11 floating overlay does not request activation; the window manager chooses its
 position. When GTK uses X11, optional `wmctrl` requests above-window stacking
 each time the overlay is shown, without activating it or waiting on the GTK main loop.
 If the helper is missing or fails, recording and input continue with the window
 manager's normal stacking. Fullscreen coverage depends on the window manager.
 Hyprland keeps its bottom-anchored layer-shell overlay. PipeWire
-microphone selection works through `pw-record` on both desktops.
+microphone selection works through `pw-record` on these desktops.
 XWayland is not treated as a native X11 session. The X11 helpers are probed at
 runtime; without `xdotool` or `xclip`, recognition still works and the result is retained
 for manual copying. Install `wmctrl` separately for X11 overlay stacking
@@ -391,8 +397,9 @@ shortcut is not proof that an app received it.
 Settings includes hardware key capture with timeout/cancel, PipeWire microphone
 selection, lower-frequency waveform updates, account controls, and an allowlisted
 diagnostic preview/copy action. Input capture is paused during key assignment.
-Key recording accepts ordinary keyboard keys and modifier combinations. The left
-and right variants of Ctrl, Shift, Alt and Meta are treated as the same key.
+Key recording accepts ordinary keyboard keys and modifier combinations. Left Alt
+and Right Alt can be recorded separately. Ctrl, Shift and Meta accept either side.
+The old single-key Alt preset upgrades to Right Alt.
 Automatic detection of every desktop shortcut conflict is not supported.
 
 The **Speech evaluation** page in Mac Settings and Linux Vocabulary & history

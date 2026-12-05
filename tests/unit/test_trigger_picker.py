@@ -82,6 +82,17 @@ class TriggerPickerTest(TestCase):
         TriggerPicker.captured(picker, (57, (29, 56)))
         picker._activate.assert_called_once_with(57, (29, 56))
 
+    def test_alt_capture_preview_and_saved_value_distinguish_sides(self):
+        for key, label in ((56, "Left Alt"), (100, "Right Alt")):
+            with self.subTest(key=key):
+                picker = self.picker()
+                picker.listening = True
+                picker._activate = Mock()
+                TriggerPicker.capture_preview(picker, (key, ()))
+                picker.capture_field.set_text.assert_called_once_with(label)
+                TriggerPicker.captured(picker, (key, ()))
+                picker._activate.assert_called_once_with(key, ())
+
     def test_capture_timeout_keeps_previous_active_key(self):
         picker = self.picker()
         picker.choice.set_sensitive = Mock()

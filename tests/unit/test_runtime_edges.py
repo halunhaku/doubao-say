@@ -125,6 +125,9 @@ class HostIntegrationTest(TestCase):
                 self.assertIsNone(focused_target())
 
 class InjectorEdgesTest(TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict("os.environ", {"WAYLAND_DISPLAY": "test"}, clear=True))
+
     def test_clipboard_restore_is_compare_and_swap(self):
         instance = Injector()
         snapshot = ClipboardSnapshot("wayland", "image/png", b"original-image")

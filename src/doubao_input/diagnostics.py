@@ -7,6 +7,7 @@ import shutil
 import threading
 import time
 from importlib.metadata import version, PackageNotFoundError
+from doubao_input.desktop import is_wayland, target_backend
 from doubao_input.product import VERSION
 
 
@@ -50,12 +51,11 @@ def report(settings, *, recording=False, trace=None):
             packages[name] = "unavailable"
     return json.dumps({"format": 1, "product_version": VERSION,
         "platform": platform.system(), "architecture": platform.machine(),
-        "python": platform.python_version(), "wayland": bool(os.getenv("WAYLAND_DISPLAY")),
-        "desktop_target_backend": ("hyprland" if os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
-                                   else "x11" if os.getenv("DISPLAY") else "unavailable"),
+        "python": platform.python_version(), "wayland": is_wayland(),
+        "desktop_target_backend": target_backend(),
         "uinput_writable": os.access("/dev/uinput", os.W_OK),
         "commands": {n: bool(shutil.which(n)) for n in
-                     ("pw-record", "wl-copy", "xclip", "hyprctl", "xprop")},
+                     ("pw-record", "wl-copy", "wl-paste", "ydotool", "xclip", "hyprctl", "xprop")},
         "packages": packages, "language": settings.language,
         "recognition_provider": settings.asr_provider,
         "trigger_key": settings.doubao_key,

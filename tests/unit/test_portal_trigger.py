@@ -115,6 +115,7 @@ class PortalEdgesTest(TestCase):
 
     def test_supported_xdg_syntax_and_unsupported_fn(self):
         self.assertEqual(preferred_trigger(66, (29, 42)), 'CTRL+SHIFT+F8')
+        self.assertEqual(preferred_trigger(66, (100,)), 'ALT+F8')
         self.assertEqual(preferred_trigger(39, (29,)), 'CTRL+semicolon')
         with self.assertRaises(ValueError):
             preferred_trigger(464, ())

@@ -92,7 +92,8 @@ class DirectInputTest(TestCase):
 class ClipboardDefaultTest(TestCase):
     def test_existing_callers_still_use_clipboard(self):
         injector = Injector()
-        with patch.object(injector, '_copy_to_clipboard', return_value=True) as copy, \
+        with patch.dict("os.environ", {"WAYLAND_DISPLAY": "test"}, clear=True), \
+             patch.object(injector, '_copy_to_clipboard', return_value=True) as copy, \
              patch.object(injector, '_simulate_paste', return_value=True) as paste, \
              patch('doubao_input.inject.injector.type_text') as direct, \
              patch('doubao_input.inject.injector.time.sleep'):

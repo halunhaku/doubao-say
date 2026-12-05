@@ -8,6 +8,9 @@ from doubao_input.inject.target import focused_target
 
 
 class X11InputTest(TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"DISPLAY": ":0"}, clear=True))
+
     def test_rich_text_snapshot_restores_plain_text_with_xclip(self):
         for mime_type in ("text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING"):
             with self.subTest(mime_type=mime_type):

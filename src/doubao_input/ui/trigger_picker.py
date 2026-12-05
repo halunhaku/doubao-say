@@ -7,9 +7,10 @@ from doubao_input.settings import (KEY_CHOICES, canonical_shortcut, is_trigger_k
 
 
 _PRESET_LABELS_EN = {"Disabled": "Disabled", "Fn": "fn", "Ctrl": "Ctrl  ⌃",
-                     "Shift": "Shift  ⇧", "Alt": "Alt  ⌥", "Meta": "Meta  ⌘",
+                     "Shift": "Shift  ⇧", "Left Alt": "Left Alt", "Right Alt": "Right Alt", "Meta": "Meta  ⌘",
                      "F8": "F8", "F9": "F9"}
-_PRESET_LABELS_ZH = {**_PRESET_LABELS_EN, "Disabled": "禁用"}
+_PRESET_LABELS_ZH = {**_PRESET_LABELS_EN, "Disabled": "禁用",
+                     "Left Alt": "左 Alt", "Right Alt": "右 Alt"}
 
 
 class TriggerPicker(Gtk.Box):

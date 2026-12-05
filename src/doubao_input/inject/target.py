@@ -1,9 +1,10 @@
-"""Best-effort Hyprland/X11 window identity, without recording window titles."""
+"""Best-effort window identity, without recording window titles."""
 import json
 import os
 import subprocess
 
-from doubao_input.desktop import is_x11
+from doubao_input.desktop import is_x11, target_backend
+from doubao_input.inject.kwin import kwin_window
 
 
 def x11_window():
@@ -28,7 +29,11 @@ def x11_window():
 
 
 def focused_target():
-    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+    backend = target_backend()
+    if backend == "kde-wayland":
+        window = kwin_window()
+        return window[0] if window else None
+    if backend != "hyprland":
         window = x11_window()
         return window[0] if window else None
     try:

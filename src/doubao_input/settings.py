@@ -10,8 +10,12 @@ from doubao_input.i18n import LANGUAGES, tr
 from doubao_input.trigger.backend import trigger_backend
 from doubao_input.recognition_providers import RECOGNITION_PROVIDER_IDS
 
+KEY_LEFTALT = 56
+KEY_RIGHTALT = 100
+ALT_KEY_CODES = frozenset({KEY_LEFTALT, KEY_RIGHTALT})
 KEY_CHOICES = {"Disabled": 0, "Fn": 464, "Ctrl": 29, "Shift": 42,
-               "Alt": 56, "Meta": 125, "F8": 66, "F9": 67}
+               "Left Alt": KEY_LEFTALT, "Right Alt": KEY_RIGHTALT,
+               "Meta": 125, "F8": 66, "F9": 67}
 REMOVED_SETTING_FIELDS = frozenset({"polish_undo_modifier", "polish_prompt"})
 ASR_PROVIDERS = RECOGNITION_PROVIDER_IDS
 CAPTURABLE_KEY_CODES = frozenset(range(2, 249)) | {464}
@@ -19,11 +23,10 @@ MODIFIER_KEY_CODES = frozenset({29, 42, 54, 56, 97, 100, 125, 126})
 EQUIVALENT_KEY_GROUPS = (
     frozenset({29, 97}),    # Ctrl
     frozenset({42, 54}),    # Shift
-    frozenset({56, 100}),   # Alt / Option
     frozenset({125, 126}),  # Meta / Super
 )
-_CANONICAL_NAMES = {29: "Ctrl", 42: "Shift", 56: "Alt", 125: "Meta"}
-_KEY_SYMBOLS = {29: "⌃", 42: "⇧", 56: "⌥", 125: "⌘", 464: "fn",
+_CANONICAL_NAMES = {29: "Ctrl", 42: "Shift", 125: "Meta"}
+_KEY_SYMBOLS = {29: "⌃", 42: "⇧", 125: "⌘", 464: "fn",
                 14: "⌫", 15: "⇥", 28: "↩", 57: "Space",
                 103: "↑", 105: "←", 106: "→", 108: "↓"}
 LEGACY_POLISH_PROMPT = """Rewrite the dictated text into clear, natural prose in the same language.
@@ -139,7 +142,7 @@ def canonical_key_code(code):
 
 
 def canonical_shortcut(key, modifiers=()):
-    """Treat the left and right variants of every modifier as one logical key."""
+    """Normalize equivalent modifiers while preserving the physical Alt key."""
     key = canonical_key_code(key)
     normalized = []
     for code in modifiers:
@@ -164,6 +167,10 @@ def is_trigger_key(code):
 
 def trigger_key_name(code):
     canonical = canonical_key_code(code)
+    if canonical == KEY_LEFTALT:
+        return tr("Left Alt", "左 Alt")
+    if canonical == KEY_RIGHTALT:
+        return tr("Right Alt", "右 Alt")
     if canonical in _CANONICAL_NAMES:
         return _CANONICAL_NAMES[canonical]
     preset = next((name for name, value in KEY_CHOICES.items() if value == code), None)
@@ -191,7 +198,7 @@ def trigger_shortcut_name(key, modifiers=()):
 
 
 def trigger_shortcut_display(key, modifiers=()):
-    """Render a shortcut without exposing Linux input codes or physical sides."""
+    """Render a shortcut with user-facing key labels."""
     codes = (*modifiers, key)
     return "  +  ".join(trigger_key_symbol(code) for code in codes)
 
@@ -352,6 +359,7 @@ class Settings:
         if not path.exists():
             return cls.desktop_defaults()
         values = json.loads(path.read_text())
+        physical_alt_keys = values.pop("physical_alt_keys", False)
         # Removed experimental restoration setting; accept old files once and
         # omit the field on their next save.
         values.pop("polish_undo_modifier", None)
@@ -379,6 +387,10 @@ class Settings:
         # Older key-only settings implied no modifiers. Preserve those choices.
         if "doubao_key" in values and "doubao_modifiers" not in values:
             values["doubao_modifiers"] = ()
+        # Older versions saved either bare Alt key as 56.
+        if (not physical_alt_keys and values.get("doubao_key") == KEY_LEFTALT
+                and not values.get("doubao_modifiers")):
+            values["doubao_key"] = KEY_RIGHTALT
         defaults = cls()
         for prefix in ("doubao", "vibekey_record", "vibekey_enter",
                        "vibekey_cancel", "vibekey_clockwise",
@@ -421,7 +433,7 @@ class Settings:
                 # An explicit save replaces an unreadable file with validated
                 # settings; rollback is handled by apply_preferences.
                 pass
-        payload = {**unknown, **asdict(self)}
+        payload = {**unknown, **asdict(self), "physical_alt_keys": True}
         write_atomic(path, (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode())
 
 

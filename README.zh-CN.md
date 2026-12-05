@@ -158,15 +158,20 @@ API Key 通过仅限当前用户读取的独立文件保存，不进入诊断信
 | 桌面会话 | 自动剪贴板粘贴 | 直接输入 |
 | --- | --- | --- |
 | Hyprland / Wayland | 使用 `wl-copy`，要求目标窗口已知且未变化 | 可选 `wtype` |
+| KDE Plasma / Wayland | 使用 `wl-copy`，由 KWin 确认活动窗口，发键使用 uinput 或可选的 `ydotool` | 请选择剪贴板粘贴 |
 | 原生 X11 | 可选使用 `xclip` 和 `xdotool`，要求目标窗口及 PID 已知且未变化 | 不支持，请选择剪贴板粘贴 |
 | 其他 Wayland 桌面 | 无法确认焦点时保留结果供手动复制 | 暂无支持的自动输入路径 |
 
-原生 X11 使用 Ctrl+V；识别到终端窗口时使用 Ctrl+Shift+V。悬浮窗不主动请求焦点，
+KDE Plasma 和原生 X11 在普通窗口使用 Ctrl+V，在 Konsole 等已识别的终端使用 Ctrl+Shift+V。
+KDE 在开始录音和粘贴前检查活动窗口。安装 `wl-paste`（由 `wl-clipboard` 提供）可尝试恢复
+原剪贴板内容。创建虚拟键盘失败时，可使用已启动 `ydotoold` 的 `ydotool` 作为备用。
+
+原生 X11 的悬浮窗不主动请求焦点，
 位置由窗口管理器决定。GTK 使用 X11 时，可选工具 `wmctrl` 会在浮窗每次显示时请求置顶，
 不激活浮窗，也不在 GTK 主线程等待命令完成。工具缺失或失败时沿用窗口管理器的正常层级，
 录音和文字输入继续工作；能否覆盖全屏窗口取决于窗口管理器。
 Hyprland 保留底部 layer-shell 悬浮窗。
-两个桌面都通过 `pw-record` 使用所选 PipeWire 麦克风。XWayland 不会被当作原生 X11 会话。
+这些桌面都通过 `pw-record` 使用所选 PipeWire 麦克风。XWayland 不会被当作原生 X11 会话。
 程序会在运行时探测 X11 辅助工具；缺少 `xdotool` 或 `xclip` 不影响安装和识别，结果会保留供手动复制。
 X11 浮窗置顶需另行安装 `wmctrl`：`sudo apt install wmctrl` 或 `sudo pacman -S --needed wmctrl`。
 
@@ -261,7 +266,8 @@ X11 窗口信息缺失、窗口关闭或焦点在本应用窗口时，均不自�
 
 设置支持按键捕获（超时与取消）、PipeWire 麦克风选择、降低波形更新频率、账户管理，
 以及仅包含允许字段的诊断信息预览与复制。选择按键期间会暂停正常的输入触发。
-按键录制支持普通键盘按键和修饰键组合；Ctrl、Shift、Alt、Meta 均不区分左右。
+按键录制支持普通键盘按键和修饰键组合。左 Alt 和右 Alt 可分别录制，Ctrl、Shift 和 Meta 仍可使用任意一侧。
+旧版单键 Alt 预设会升级为右 Alt。
 软件不能自动检测所有桌面快捷键冲突。
 
 ## 隐私与限制

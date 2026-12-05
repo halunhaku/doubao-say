@@ -23,10 +23,11 @@ import threading
 import time
 from typing import Callable
 
+from doubao_input.settings import KEY_RIGHTALT
+
 logger = logging.getLogger(__name__)
 
 EV_KEY = 0x01
-KEY_RIGHTALT = 100  # linux/input-event-codes.h (right Option/Alt; Apple keyboards have no right-Ctrl)
 # struct input_event on 64-bit: long long tv_sec; long tv_usec; unsigned short type; unsigned short code; int value;
 _EVENT_SIZE = 24
 
@@ -51,7 +52,7 @@ class EvdevPtt:
         self._on_release = on_release
         self._on_error = on_error
         self._on_key = on_key
-        self._keys = key_codes if key_codes is not None else ({100, 464} if on_key else {KEY_RIGHTALT})
+        self._keys = key_codes if key_codes is not None else ({KEY_RIGHTALT, 464} if on_key else {KEY_RIGHTALT})
         self._pressed_sources = {}
         self._all_paths = ()
         self._thread: threading.Thread | None = None

@@ -3,7 +3,7 @@ from dataclasses import replace
 from doubao_input.i18n import tr
 from doubao_input.timers import TimerScope
 from doubao_input.trigger.gesture import KeyGesture
-from doubao_input.settings import (CAPTURABLE_KEY_CODES, MODIFIER_KEY_CODES,
+from doubao_input.settings import (ALT_KEY_CODES, CAPTURABLE_KEY_CODES, MODIFIER_KEY_CODES,
                                    canonical_shortcut, equivalent_key_codes,
                                    key_codes_match)
 
@@ -55,9 +55,11 @@ class TriggerController:
             return self._available
         generation = self._generation + 1
         configured = (settings.doubao_key, *settings.doubao_modifiers)
-        keys = ({1} | set(CAPTURABLE_KEY_CODES)) if (self.capturing or settings.doubao_key == 464) else (
-            {1}.union(*(equivalent_key_codes(code) for code in configured))
-            if settings.doubao_key else set())
+        if self.capturing or settings.doubao_key == 464 or self._standalone_alt(settings):
+            keys = {1} | CAPTURABLE_KEY_CODES
+        else:
+            keys = ({1}.union(*(equivalent_key_codes(code) for code in configured))
+                    if settings.doubao_key else set())
         candidate = self._factory(on_press=lambda: None, on_release=lambda: None,
             on_key=lambda code, pressed: self._edge(code, pressed) if generation == self._generation else None,
             on_aux=lambda action, pressed: self._aux_edge(action, pressed)
@@ -128,6 +130,10 @@ class TriggerController:
                           if code in MODIFIER_KEY_CODES and code != primary)
         return canonical_shortcut(primary, modifiers)
 
+    @staticmethod
+    def _standalone_alt(settings):
+        return settings.doubao_key in ALT_KEY_CODES and not settings.doubao_modifiers
+
     def _edge(self, code, pressed):
         if code == 1:
             self._escape_edge(pressed)
@@ -161,6 +167,14 @@ class TriggerController:
             return
         if pressed:
             self._down_keys.add(code)
+            if self._standalone_alt(self._settings) and self._down_keys != {self._settings.doubao_key}:
+                # Alt used as a modifier should not commit a pending tap or hold.
+                source = ("keyboard", self._settings.doubao_key)
+                if source in self._gesture_sources and not self._gesture.held:
+                    self._gesture_sources.remove(source)
+                    if not self._gesture_sources:
+                        self._gesture.close()
+                return
             if (key_codes_match(code, self._settings.doubao_key)
                     and all(any(actual in self._down_keys
                                 for actual in equivalent_key_codes(item))

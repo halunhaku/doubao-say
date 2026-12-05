@@ -10,7 +10,8 @@ import time
 from dataclasses import dataclass
 
 from doubao_input.doubao.host_tools import command_candidates
-from doubao_input.desktop import is_x11
+from doubao_input.desktop import is_x11, target_backend
+from doubao_input.inject.kwin import kwin_window
 from doubao_input.inject.target import focused_target, x11_window
 from doubao_input.inject.direct import type_text
 from doubao_input.settings import CAPTURABLE_KEY_CODES
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 # with our injected Left Ctrl.
 PASTE_DELAY = 0.08  # seconds
 CLIPBOARD_RESTORE_DELAY = 0.25
+UINPUT_READY_DELAY = 0.08
 MAX_CLIPBOARD_SNAPSHOT_BYTES = 20 * 1024 * 1024
 
 
@@ -89,9 +91,12 @@ class Injector:
             return False
         if not text or cancelled():
             return False
+        kde = target_backend() == "kde-wayland"
+        if kde and not expected_target:
+            return False
         if expected_target and focused_target() != expected_target:
             return False
-        if use_shift is None:
+        if use_shift is None and not kde:
             use_shift = active_window_needs_shift()
         with self._lock:
             if cancelled():
@@ -105,6 +110,8 @@ class Injector:
                 time.sleep(PASTE_DELAY)
                 if cancelled():
                     return False
+                if kde:
+                    return self._paste_on_kde(expected_target, use_shift, cancelled)
                 if expected_target and focused_target() != expected_target:
                     return False
                 return self._simulate_paste(use_shift=use_shift, cancelled=cancelled)
@@ -200,6 +207,45 @@ class Injector:
 
     # ---- internals ----
 
+    def _paste_on_kde(self, expected_target, use_shift, cancelled):
+        helper = None
+        if self._ui is None:
+            try:
+                self._get_uinput()
+            except Exception:
+                # evdev can raise UInputError as well as OS/import errors.
+                # Fall back only before any key event has been sent.
+                helper = next(iter(command_candidates("ydotool")), None)
+                if helper is None:
+                    logger.warning("KDE paste requires uinput or ydotool")
+                    return False
+            else:
+                time.sleep(UINPUT_READY_DELAY)
+
+        window = kwin_window()
+        if not window or window[0] != expected_target or cancelled():
+            return False
+        if use_shift is None:
+            use_shift = window[1] in TERMINAL_CLASSES
+        if helper is None:
+            return self._simulate_paste(use_shift=use_shift, cancelled=cancelled)
+
+        keys = (KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_V) if use_shift else (KEY_LEFTCTRL, KEY_V)
+        release = [f"{code}:0" for code in reversed(keys)]
+        try:
+            subprocess.run(helper + ["key"] + [f"{code}:1" for code in keys] + release,
+                           check=True, timeout=1,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("ydotool paste failed")
+            try:
+                subprocess.run(helper + ["key"] + release, timeout=1,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            return False
+
     def _discard_uinput(self, ui):
         """Called under the input lock if releasing synthetic keys fails."""
         try:
@@ -210,14 +256,18 @@ class Injector:
 
     def _copy_to_clipboard(self, text: str) -> bool:
         data = text.encode("utf-8")
+        kde = target_backend() == "kde-wayland"
         # Native X11 has no Wayland selection; preserve wl-copy priority elsewhere.
         for cmd in ([] if is_x11() else command_candidates("wl-copy")):
             try:
-                subprocess.run(cmd, input=data, check=True, timeout=3)
+                args = cmd + ["--type", "text/plain;charset=utf-8"] if kde else cmd
+                subprocess.run(args, input=data, check=True, timeout=3)
                 logger.info("clipboard: wl-copy ok")
                 return True
             except Exception as e:
                 logger.debug("wl-copy failed: %s", e)
+        if kde:
+            return False
         # Native X11, or the existing XWayland fallback.
         for cmd in command_candidates("xclip"):
             try:
@@ -253,6 +303,8 @@ class Injector:
                 return None
             data = self._read(command + ["--no-newline", "--type", mime_type])
             return ClipboardSnapshot("wayland", mime_type, data) if data is not None else None
+        if target_backend() == "kde-wayland":
+            return None
         for command in command_candidates("xclip"):
             formats = self._read(command + ["-selection", "clipboard", "-t", "TARGETS", "-o"])
             if formats is None:
@@ -327,12 +379,11 @@ class Injector:
     def _simulate_paste(self, use_shift: bool = False, *, cancelled=lambda: False) -> bool:
         """Send a Ctrl+V (or Ctrl+Shift+V) keypress through uinput."""
         pressed = []
+        released = True
         try:
             if cancelled():
                 return False
             ui = self._get_uinput()
-            import evdev  # type: ignore
-            import time as _t
             # Some receivers (notably GTK apps and terminals) need
             # measurable time between key events; otherwise the
             # press-release sequence gets coalesced into nothing and
@@ -342,10 +393,10 @@ class Injector:
             def press(code: int) -> bool:
                 if cancelled():
                     return False
-                ui.write(evdev.ecodes.EV_KEY, code, 1)
+                ui.write(EV_KEY, code, 1)
                 pressed.append(code)
                 ui.syn()
-                _t.sleep(GAP)
+                time.sleep(GAP)
                 return True
 
             # Press
@@ -355,10 +406,7 @@ class Injector:
                 return False
             if not press(KEY_V):
                 return False
-            _t.sleep(GAP)
-            logger.info("paste: uinput ok (shift=%s, gap=%.0fms)",
-                        use_shift, GAP * 1000)
-            return True
+            time.sleep(GAP)
         except Exception as e:
             logger.error("uinput paste failed: %s", e)
             return False
@@ -366,10 +414,14 @@ class Injector:
             # Cancellation must never leave a synthetic modifier held down.
             for code in reversed(pressed):
                 try:
-                    ui.write(1, code, 0)
+                    ui.write(EV_KEY, code, 0)
                     ui.syn()
                     time.sleep(0.012)
                 except OSError:
                     logger.warning("Could not release a virtual paste key")
                     self._discard_uinput(ui)
+                    released = False
                     break
+        if released:
+            logger.info("paste: uinput ok (shift=%s, gap=%.0fms)", use_shift, GAP * 1000)
+        return released

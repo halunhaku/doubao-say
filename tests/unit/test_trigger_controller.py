@@ -1,9 +1,11 @@
 from dataclasses import replace
+from struct import pack
 from unittest import TestCase
 from unittest.mock import Mock
 
-from doubao_input.settings import Settings
+from doubao_input.settings import CAPTURABLE_KEY_CODES, Settings
 from doubao_input.trigger.controller import TriggerController
+from doubao_input.trigger.evdev_ptt import EvdevPtt
 
 
 class TriggerControllerTest(TestCase):
@@ -47,15 +49,60 @@ class TriggerControllerTest(TestCase):
         self.toggle.assert_not_called()
 
     def test_capture_only_returns_after_release_and_restores_listener(self):
-        result = Mock()
-        self.control.begin_capture(result)
+        for code in (56, 100):
+            with self.subTest(code=code):
+                result, preview = Mock(), Mock()
+                self.control.begin_capture(result, preview)
+                self.edge(code, True)
+                preview.assert_called_once_with((code, ()))
+                result.assert_not_called()
+                self.toggle.assert_not_called()
+                self.edge(code, False)
+                result.assert_called_once_with((code, ()))
+                self.assertFalse(self.control.capturing)
+                self.assertEqual(self.readers[-1].callbacks["key_codes"], {1} | CAPTURABLE_KEY_CODES)
+
+    def test_right_alt_binding_ignores_left_alt_and_accepts_right_alt(self):
+        reader = self.readers[-1].callbacks
+        listener = EvdevPtt(Mock(), Mock(), on_key=reader["on_key"], key_codes=reader["key_codes"])
+
+        def event(code, value):
+            listener._dispatch(pack("llHHi", 0, 0, 1, code, value),
+                               lambda callback, *args: callback(*args))
+
+        event(56, 1)
+        event(56, 0)
+        self.assertFalse(self.control.busy)
+        self.assertEqual(self.timers, [])
+        event(100, 1)
+        self.timers[-1][1]()
+        event(100, 0)
+        self.start.assert_called_once_with()
+        self.stop.assert_called_once_with()
+
+    def test_bare_alt_binding_ignores_chords_in_either_order(self):
+        self.edge(56, True)
         self.edge(100, True)
-        result.assert_not_called()
-        self.toggle.assert_not_called()
+        self.edge(56, False)
         self.edge(100, False)
-        result.assert_called_once_with((56, ()))
-        self.assertFalse(self.control.capturing)
-        self.assertEqual(self.readers[-1].callbacks["key_codes"], {1, 56, 100})
+        self.assertEqual(self.timers, [])
+        self.edge(100, True)
+        self.edge(15, True)
+        self.edge(15, False)
+        self.edge(100, False)
+        self.assertFalse(self.control.busy)
+        self.start.assert_not_called()
+        self.toggle.assert_not_called()
+
+    def test_right_alt_chord_requires_the_recorded_side(self):
+        self.control.configure(replace(self.settings, doubao_key=57, doubao_modifiers=(100,)))
+        self.assertEqual(self.readers[-1].callbacks["key_codes"], {1, 57, 100})
+        for code in (56, 100):
+            self.edge(code, True)
+            self.edge(57, True)
+            self.assertEqual(self.control.busy, code == 100)
+            self.edge(57, False)
+            self.edge(code, False)
 
     def test_records_modifier_chord_after_all_keys_are_released(self):
         result = Mock()
@@ -112,8 +159,8 @@ class TriggerControllerTest(TestCase):
         self.assertEqual(self.start.call_count, 2)
         self.assertEqual(self.stop.call_count, 2)
 
-    def test_every_modifier_preset_accepts_either_physical_side(self):
-        for left, right in ((29, 97), (42, 54), (56, 100), (125, 126)):
+    def test_ctrl_shift_and_meta_presets_accept_either_physical_side(self):
+        for left, right in ((29, 97), (42, 54), (125, 126)):
             with self.subTest(left=left, right=right):
                 start_count = self.start.call_count
                 stop_count = self.stop.call_count
@@ -242,8 +289,9 @@ class TriggerControllerTest(TestCase):
         self.cancel.assert_called_once()
         self.stop.assert_not_called()
 
-    def test_non_fn_trigger_keeps_listening_only_to_its_shortcut(self):
-        self.assertNotIn(30, self.readers[-1].callbacks["key_codes"])
+    def test_function_key_trigger_keeps_listening_only_to_its_shortcut(self):
+        self.control.configure(replace(self.settings, doubao_key=66))
+        self.assertEqual(self.readers[-1].callbacks["key_codes"], {1, 66})
 
     def test_dedicated_record_button_uses_same_gesture(self):
         self.aux("record", True)
